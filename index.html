@@ -7,11 +7,27 @@
     <meta name="color-scheme" content="light dark">
     <title>Sudoku</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9' rx='2' fill='%232457c5'/><path d='M3.5 1.5v6M5.5 1.5v6M1.5 3.5h6M1.5 5.5h6' stroke='white' stroke-width='.6'/></svg>">
+    <script>
+      // Apply the saved theme before the page is drawn, so it doesn't flash.
+      try {
+        const theme = JSON.parse(localStorage.getItem("sudoku-theme"));
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
     <main>
-      <h1>Sudoku</h1>
+      <header>
+        <h1>Sudoku</h1>
+        <label>Theme
+          <select id="theme" autocomplete="off">
+            <option value="auto">Auto</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+      </header>
 
       <div class="tabs" role="tablist" aria-label="Mode">
         <button id="play-tab" type="button" role="tab" aria-controls="play-panel">Play</button>
@@ -20,8 +36,8 @@
 
       <section id="play-panel" role="tabpanel" aria-labelledby="play-tab">
         <div class="toolbar">
-          <label>Size <select id="play-size" autocomplete="off"></select></label>
-          <label>Level
+          <label><span>Size</span> <select id="play-size" autocomplete="off"></select></label>
+          <label><span>Level</span>
             <select id="play-level" autocomplete="off">
               <option value="easy" selected>Easy</option>
               <option value="medium">Medium</option>
@@ -44,13 +60,18 @@
         <p id="play-notes" class="notes-list" hidden></p>
         <p id="play-status" class="status" role="status"></p>
 
+        <div id="play-pad" class="pad" role="group" aria-label="Number pad"></div>
+
         <div class="buttons">
+          <button id="play-undo" type="button">Undo</button>
+          <button id="play-redo" type="button">Redo</button>
           <button id="notes-btn" type="button" aria-pressed="false">Notes</button>
           <button id="hint-btn" type="button">Hint</button>
         </div>
 
         <div class="options">
           <label><input id="show-mistakes" type="checkbox" autocomplete="off"> Show mistakes</label>
+          <button id="play-link" type="button">Copy link</button>
         </div>
       </section>
 
@@ -58,7 +79,7 @@
         <p>Enter the numbers you know, or load an example.</p>
 
         <div class="toolbar">
-          <label>Size <select id="solve-size" autocomplete="off"></select></label>
+          <label><span>Size</span> <select id="solve-size" autocomplete="off"></select></label>
         </div>
 
         <div class="grid-scroll">
@@ -67,10 +88,17 @@
 
         <p id="solve-status" class="status" role="status"></p>
 
+        <div id="solve-pad" class="pad" role="group" aria-label="Number pad"></div>
+
         <div class="buttons">
           <button id="solve-btn" class="primary" type="button">Solve</button>
           <button id="example-btn" type="button">Example</button>
           <button id="clear-btn" type="button">Clear</button>
+        </div>
+        <div class="buttons">
+          <button id="solve-undo" type="button">Undo</button>
+          <button id="solve-redo" type="button">Redo</button>
+          <button id="solve-link" type="button">Copy link</button>
         </div>
 
         <div class="options">
@@ -92,6 +120,16 @@
           <div class="buttons">
             <button value="no">Keep playing</button>
             <button class="primary" value="yes">New game</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="link-dialog" aria-labelledby="link-title">
+        <form method="dialog">
+          <h2 id="link-title">Copy this link</h2>
+          <p><input id="link-text" type="text" readonly aria-labelledby="link-title"></p>
+          <div class="buttons">
+            <button class="primary">Done</button>
           </div>
         </form>
       </dialog>

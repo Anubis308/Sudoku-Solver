@@ -8,6 +8,8 @@ const EASY_RESTORED = 0.2;
 // Limits on making a hard puzzle: total time (ms), and solver steps per check.
 const HARD_TIME = 3000;
 const UNIQUE_STEPS = 500;
+// Longest time (ms) to spend counting the solutions of a shared puzzle.
+const CHECK_TIME = 5000;
 
 // Describes a grid: its box dimensions, its units (the rows, columns and boxes
 // that must each hold every number once) and each cell's peers (the cells that
@@ -63,10 +65,11 @@ function countBits(mask) {
 // Backtracking solver. Fills `board` in place, yielding { cell, digit, isGuess }
 // for each change (digit is EMPTY when a move is undone). A move is a guess when
 // there were alternatives to it. Returns true if solved.
-// The board must not contain conflicts.
+// The board must not contain conflicts. If `avoid` is given, that solution is
+// skipped, so the search finds a different one or none.
 //
 // Sets of numbers are stored as bitmasks: bit n - 1 stands for the number n.
-function* solveSteps(board, shape) {
+function* solveSteps(board, shape, avoid = null) {
   const { size, boxOf, units } = shape;
   const all = 2 ** size - 1;
   const rowUsed = new Array(size).fill(0);
@@ -102,7 +105,9 @@ function* solveSteps(board, shape) {
         bestCount = count;
       }
     }
-    if (bestCell < 0) return null;
+    if (bestCell < 0) {
+      return avoid !== null && board.every((digit, i) => digit === avoid[i]) ? [] : null;
+    }
 
     let bestUnit = null;
     let bestDigit = 0;
@@ -223,6 +228,28 @@ function isForced(board, shape, cell, digit) {
       (unit) => unit.includes(cell) && unit.every((other) => other === cell || !fits(board, shape, other, digit))
     )
   );
+}
+
+// Finds out how many solutions a board has. This is a generator so that it can
+// run in slices; it returns { count, solution }, where count is 0, 1 or 2 (for
+// two or more), or null if the check took longer than CHECK_TIME.
+function* checkSolutions(board, shape) {
+  if (findConflicts(board, shape).size > 0) return { count: 0, solution: null };
+  const deadline = performance.now() + CHECK_TIME;
+  let solution = null;
+  for (let count = 0; count < 2; count++) {
+    const attempt = [...board];
+    const steps = solveSteps(attempt, shape, solution);
+    let step = steps.next();
+    while (!step.done) {
+      if (performance.now() > deadline) return { count: null, solution: null };
+      yield;
+      step = steps.next();
+    }
+    if (!step.value) return { count, solution };
+    solution = attempt;
+  }
+  return { count: 2, solution };
 }
 
 // Whether a puzzle can be solved without ever having to guess.

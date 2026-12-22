@@ -1,34 +1,27 @@
 :root {
   color-scheme: light dark;
-  --page: #f3f5f8;
-  --cell: #ffffff;
-  --text: #18202c;
-  --muted: #566072;
-  --line: #c3cad5;
-  --line-strong: #3a4556;
-  --accent: #2457c5;
-  --on-accent: #ffffff;
-  --focus: #dce7ff;
-  --error: #b3261e;
-  --error-bg: #fde4e1;
-  --success: #1b6e3c;
+  --page: light-dark(#f3f5f8, #12161d);
+  --cell: light-dark(#ffffff, #1c222c);
+  --related: light-dark(#edf1f8, #252d3a);
+  --same: light-dark(#c9d8f8, #3a5080);
+  --text: light-dark(#18202c, #e8ecf2);
+  --muted: light-dark(#566072, #a0aabb);
+  --line: light-dark(#c3cad5, #3b4554);
+  --line-strong: light-dark(#3a4556, #8d99ac);
+  --accent: light-dark(#2457c5, #8fb4ff);
+  --on-accent: light-dark(#ffffff, #10203f);
+  --focus: light-dark(#dce7ff, #2b3b5c);
+  --error: light-dark(#b3261e, #ffb0a8);
+  --error-bg: light-dark(#fde4e1, #54221f);
+  --success: light-dark(#1b6e3c, #85d6a3);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #12161d;
-    --cell: #1c222c;
-    --text: #e8ecf2;
-    --muted: #a0aabb;
-    --line: #3b4554;
-    --line-strong: #8d99ac;
-    --accent: #8fb4ff;
-    --on-accent: #10203f;
-    --focus: #2b3b5c;
-    --error: #ffb0a8;
-    --error-bg: #54221f;
-    --success: #85d6a3;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 * {
@@ -108,6 +101,14 @@ p {
   font-weight: 400;
 }
 
+.grid input.related {
+  background: var(--related);
+}
+
+.grid input.same {
+  background: var(--same);
+}
+
 .grid input[aria-invalid="true"] {
   background: var(--error-bg);
   color: var(--error);
@@ -120,6 +121,7 @@ p {
   outline-offset: -2px;
 }
 
+.grid input.selected:not([aria-invalid="true"]),
 .grid input:focus:not([aria-invalid="true"]) {
   background: var(--focus);
 }
@@ -186,6 +188,10 @@ select:focus-visible,
   outline-offset: 2px;
 }
 
+.buttons + .buttons {
+  margin-top: 8px;
+}
+
 .options {
   display: flex;
   flex-wrap: wrap;
@@ -208,12 +214,14 @@ select:focus-visible,
   width: 116px;
 }
 
-.toolbar button {
+.toolbar button,
+.options button {
   flex: none;
   min-height: 40px;
   padding: 0 16px;
 }
 
+header label,
 .toolbar label,
 .options label {
   display: flex;
@@ -325,4 +333,91 @@ dialog h2 {
 
 dialog p {
   margin: 8px 0 20px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 468px;
+}
+
+/* Stays on screen while scrolling, so large grids can be filled in. */
+.pad {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--pad-columns, 5), minmax(44px, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 8px 0;
+  background: var(--page);
+}
+
+.pad button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1.1;
+  touch-action: manipulation;
+}
+
+.pad small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.pad .complete {
+  opacity: 0.45;
+}
+
+#link-text {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--cell);
+  color: var(--text);
+  font: inherit;
+}
+
+/* On phones, fit a 9 × 9 grid and the number pad on one screen. */
+@media (max-width: 480px) {
+  body {
+    padding-top: 8px;
+  }
+
+  .tabs {
+    margin: 4px 0 12px;
+  }
+
+  .toolbar {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  /* The options speak for themselves; screen readers still get the label. */
+  .toolbar span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .toolbar label {
+    flex: 0 1 116px;
+    min-width: 0;
+  }
+
+  .toolbar select {
+    width: 100%;
+  }
 }

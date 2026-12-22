@@ -21,7 +21,12 @@ Open the demo, or download the repo and open `index.html`. There is nothing to i
 - Type the numbers you know, or press **Example**, then press **Solve** or Enter.
 - Tick **Show the steps** to watch the solver work, including the guesses it undoes.
 
-Use the arrow keys to move around either grid.
+In both tabs:
+
+- Use the arrow keys to move, and the keyboard or the number pad to enter numbers.
+- Undo with `Ctrl+Z` and redo with `Ctrl+Y` (`Cmd` on a Mac), or use the buttons.
+- **Copy link** makes a link to the puzzle's starting numbers, without your progress.
+- Your puzzles, settings and theme are saved in your browser. Nothing is sent to a server.
 
 ## Levels
 
@@ -54,7 +59,7 @@ To keep the number of guesses low, it always picks the most restricted choice on
 | `index.html` | Page structure |
 | `style.css` | Styling, including dark mode |
 | `functionCollection.js` | Sudoku rules, solver and puzzle generator |
-| `game.js` | Rules of play: moves, notes, hints and mistakes |
+| `game.js` | Game state, undo history, saving and share links |
 | `play.js` | The Play tab |
 | `solve.js` | The Solve tab |
 | `index.js` | Code shared by both tabs |

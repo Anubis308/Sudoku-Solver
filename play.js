@@ -1,6 +1,6 @@
 // The Play tab: new puzzles, notes, hints, mistakes and the timer.
 
-const LEVELS = { easy: "Easy", medium: "Medium", hard: "Hard" };
+const LEVELS = { easy: "Easy", medium: "Medium", hard: "Hard", shared: "Shared puzzle" };
 // Smaller grids can always be solved by simple logic, so they have no hard level.
 const MIN_HARD_SIZE = 6;
 // Up to this size a cell has room to show its notes.
@@ -19,6 +19,10 @@ function initPlay() {
   const statusText = document.getElementById("play-status");
   const notesText = document.getElementById("play-notes");
   const notesBtn = document.getElementById("notes-btn");
+  const undoBtn = document.getElementById("play-undo");
+  const redoBtn = document.getElementById("play-redo");
+  const linkBtn = document.getElementById("play-link");
+  const padBox = document.getElementById("play-pad");
   const hintBtn = document.getElementById("hint-btn");
   const mistakesBox = document.getElementById("show-mistakes");
   const confirmDialog = document.getElementById("confirm-dialog");
@@ -27,6 +31,10 @@ function initPlay() {
   let game = null;
   let shape = null;
   let cells = [];
+  let padButtons = [];
+  const history = createHistory();
+  let cancelCreating = () => {};
+  let onConfirm = null; // what to do if the player agrees to lose the game
   let selected = null; // the last cell used, even after a button takes focus
   let noteMode = false;
   let creating = false;
@@ -64,6 +72,34 @@ function initPlay() {
     timeText.textContent = game ? formatTime(elapsed()) : "";
   }
 
+  // --- Saving and undo ---
+
+  function saveGame() {
+    if (game) save("game", { ...game, elapsed: elapsed() });
+  }
+
+  function snapshot() {
+    return { values: [...game.values], notes: [...game.notes] };
+  }
+
+  // Makes a change to the game that can be undone.
+  function change(action) {
+    const before = snapshot();
+    action();
+    const isSame = (key) => before[key].every((value, i) => value === game[key][i]);
+    if (!isSame("values") || !isSame("notes")) history.record(before);
+  }
+
+  function step(direction) {
+    commit();
+    if (game === null || creating || game.finished) return;
+    if (direction === "undo" ? !history.canUndo() : !history.canRedo()) return;
+    const { values, notes } = history[direction](snapshot());
+    game.values = [...values];
+    game.notes = [...notes];
+    afterMove();
+  }
+
   // --- Drawing ---
 
   function render() {
@@ -82,12 +118,25 @@ function initPlay() {
       renderNotes(input, cell);
     });
     markInvalid(cells, invalid);
+    showRelated();
 
+    padButtons.forEach((button, i) => {
+      const left = Math.max(0, shape.size - game.values.filter((value) => value === i + 1).length);
+      button.lastElementChild.textContent = left;
+      button.setAttribute("aria-label", `${i + 1}, ${left} left`);
+      button.classList.toggle("complete", left === 0);
+    });
+    undoBtn.disabled = locked || !history.canUndo();
+    redoBtn.disabled = locked || !history.canRedo();
     mistakesText.textContent = mistakesBox.checked ? `Mistakes: ${game.mistakes}` : "";
     notesBtn.setAttribute("aria-pressed", noteMode);
     notesBtn.disabled = hintBtn.disabled = locked;
     newBtn.disabled = creating;
     showNotesList();
+  }
+
+  function showRelated() {
+    highlightRelated(cells, shape, game.values, selected);
   }
 
   function cellLabel(cell, given) {
@@ -142,31 +191,47 @@ function initPlay() {
       updateTimer();
       render();
     }
-    runInSlices(createPuzzle(newShape, level), {
+    cancelCreating = runInSlices(createPuzzle(newShape, level), {
       onWait: () => {
         newBtn.disabled = true;
         showStatus("Creating puzzle…");
       },
       onDone: (created) => {
-        creating = false;
-        shape = newShape;
-        game = createGame(shape, level, created);
-        selected = null;
-        noteMode = false;
-        resumedAt = null;
-        cells = buildGrid(table, shape);
-        infoText.textContent = `${shape.size} × ${shape.size} · ${LEVELS[level]}`;
-        if (visible) setPageSize(shape.size);
-        showStatus("");
-        render();
-        updateTimer();
+        openGame(createGame(newShape, level, created), newShape);
       },
     });
   }
 
-  function handleNewGame() {
-    if (game && hasProgress(game)) confirmDialog.showModal();
-    else newGame();
+  // Puts a new or saved game on the page.
+  function openGame(newGame, newShape) {
+    game = newGame;
+    shape = newShape;
+    creating = false;
+    selected = null;
+    noteMode = false;
+    resumedAt = null;
+    history.clear();
+    cells = buildGrid(table, shape);
+    padButtons = buildPad(padBox, shape.size, { onDigit: enterDigit, onErase: handleErase });
+    padButtons.forEach((button) => button.append(document.createElement("small")));
+    infoText.textContent = `${shape.size} × ${shape.size} · ${LEVELS[game.level]}`;
+    if (visible) fitPage(shape.size, padBox);
+    if (game.finished) showStatus("Solved!", "success");
+    else showStatus("");
+    render();
+    updateTimer();
+    saveGame();
+  }
+
+  // Runs the action, asking first if that would lose a game in progress.
+  function replaceGame(title, action) {
+    if (game && hasProgress(game)) {
+      document.getElementById("confirm-title").textContent = title;
+      onConfirm = action;
+      confirmDialog.showModal();
+    } else {
+      action();
+    }
   }
 
   function updateLevels() {
@@ -180,6 +245,7 @@ function initPlay() {
 
   function afterMove() {
     render();
+    saveGame();
     if (game.finished) {
       updateTimer();
       showStatus("Solved!", "success");
@@ -219,17 +285,43 @@ function initPlay() {
     const cell = pending;
     const digit = Number(cells[cell].value);
     pending = null;
-    if (!noteMode) {
-      placeNumber(game, shape, cell, digit);
-    } else if (digit === EMPTY) {
-      placeNumber(game, shape, cell, EMPTY);
-    } else if (game.values[cell] === EMPTY) {
-      toggleNote(game, cell, digit);
-    }
+    applyDigit(cell, digit);
+  }
+
+  function applyDigit(cell, digit) {
+    change(() => {
+      if (!noteMode || digit === EMPTY) placeNumber(game, shape, cell, digit);
+      else if (game.values[cell] === EMPTY) toggleNote(game, cell, digit);
+    });
     afterMove();
     if (noteMode && digit !== EMPTY && game.values[cell] !== EMPTY) {
       showStatus("Erase the number before adding notes.");
     }
+  }
+
+  // Whether the number pad can change the selected cell. Says so if it can't.
+  function canEditSelected() {
+    commit();
+    if (creating || game.finished) return false;
+    if (selected === null) showStatus("Select a cell first.");
+    return selected !== null && !isGiven(game, selected);
+  }
+
+  function enterDigit(digit) {
+    if (canEditSelected()) applyDigit(selected, digit);
+  }
+
+  function handleErase() {
+    if (canEditSelected()) eraseCell(selected);
+  }
+
+  // Erases the number, or the notes if there is no number.
+  function eraseCell(cell) {
+    change(() => {
+      if (game.values[cell] === EMPTY) game.notes[cell] = 0;
+      else placeNumber(game, shape, cell, EMPTY);
+    });
+    afterMove();
   }
 
   function handleKeydown(event) {
@@ -248,8 +340,7 @@ function initPlay() {
     } else if ((key === "backspace" || key === "delete") && !event.target.value) {
       // Nothing to erase but notes, which the input event wouldn't report.
       if (event.target.readOnly || !game.notes[cell]) return;
-      game.notes[cell] = 0;
-      afterMove();
+      eraseCell(cell);
     }
   }
 
@@ -261,6 +352,7 @@ function initPlay() {
     event.target.classList.add("selected");
     event.target.select();
     showNotesList();
+    showRelated();
   }
 
   function focusSelected() {
@@ -277,7 +369,9 @@ function initPlay() {
   function handleHint() {
     commit();
     if (game.finished) return;
-    selected = giveHint(game, shape, selected);
+    change(() => {
+      selected = giveHint(game, shape, selected);
+    });
     afterMove();
     if (!game.finished) focusSelected();
   }
@@ -285,7 +379,15 @@ function initPlay() {
   fillSizes(sizeSelect);
   updateLevels();
   sizeSelect.addEventListener("change", updateLevels);
-  newBtn.addEventListener("click", handleNewGame);
+  newBtn.addEventListener("click", () => {
+    commit();
+    replaceGame("Start a new game?", newGame);
+  });
+  undoBtn.addEventListener("click", () => step("undo"));
+  redoBtn.addEventListener("click", () => step("redo"));
+  linkBtn.addEventListener("click", () => {
+    if (game) copyLink(createLink(game.givens, shape.size), showStatus);
+  });
   table.addEventListener("input", handleInput);
   table.addEventListener("keydown", handleKeydown);
   table.addEventListener("focusin", handleFocus);
@@ -295,28 +397,55 @@ function initPlay() {
     focusSelected();
   });
   hintBtn.addEventListener("click", handleHint);
-  mistakesBox.addEventListener("change", () => game && render());
+  mistakesBox.addEventListener("change", () => {
+    save("show-mistakes", mistakesBox.checked);
+    if (game) render();
+  });
   confirmDialog.addEventListener("close", () => {
-    if (confirmDialog.returnValue === "yes") newGame();
+    if (confirmDialog.returnValue === "yes") onConfirm();
     confirmDialog.returnValue = "";
   });
   winDialog.addEventListener("close", () => {
     if (winDialog.returnValue === "new") newGame();
     winDialog.returnValue = "";
   });
-  document.addEventListener("visibilitychange", updateTimer);
+  document.addEventListener("visibilitychange", () => {
+    updateTimer();
+    saveGame();
+  });
+  window.addEventListener("pagehide", saveGame);
   setInterval(showTime, 250);
-  newGame();
+
+  mistakesBox.checked = load("show-mistakes") === true;
+  const savedGame = load("game");
+  if (isValidGame(savedGame) && savedGame.level in LEVELS) {
+    sizeSelect.value = savedGame.size;
+    updateLevels();
+    if (savedGame.level !== "shared") levelSelect.value = savedGame.level;
+    openGame(savedGame, createShape(savedGame.size));
+  } else {
+    newGame();
+  }
 
   return {
     show() {
       visible = true;
-      if (shape) setPageSize(shape.size);
+      if (shape) fitPage(shape.size, padBox);
       updateTimer();
     },
     hide() {
       visible = false;
       updateTimer();
+      saveGame();
+    },
+    undo: () => step("undo"),
+    redo: () => step("redo"),
+    showStatus,
+    openShared(newShape, puzzle, solution) {
+      replaceGame("Open the shared puzzle?", () => {
+        cancelCreating();
+        openGame(createGame(newShape, "shared", { puzzle, solution }), newShape);
+      });
     },
   };
 }

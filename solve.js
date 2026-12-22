@@ -26,55 +26,115 @@ function initSolve() {
   const clearBtn = document.getElementById("clear-btn");
   const animateBox = document.getElementById("animate");
   const speedSelect = document.getElementById("speed");
+  const undoBtn = document.getElementById("solve-undo");
+  const redoBtn = document.getElementById("solve-redo");
+  const linkBtn = document.getElementById("solve-link");
+  const padBox = document.getElementById("solve-pad");
 
-  const savedBoards = new Map(); // what the user entered, by grid size
+  const saved = load("solve") || {};
+  const boards = { ...saved.boards }; // what the user entered, by grid size
+  const history = createHistory();
   let shape;
+  let board; // the user's numbers, without any solution
+  let selected = null; // the last cell used, even after a button takes focus
+  let typingCell = null; // the cell being typed in, until it loses focus
   let cells = [];
   let nextExample = 0;
   let running = false; // whether the solver or the animation is busy
   let cancel = () => {};
 
-  function getBoard() {
-    return cells.map((cell) => Number(cell.value));
-  }
-
   function emptyBoard() {
     return new Array(shape.size ** 2).fill(EMPTY);
-  }
-
-  function setCell(index, digit, solved) {
-    cells[index].value = digit || "";
-    cells[index].classList.toggle("entered", solved && digit !== EMPTY);
   }
 
   function showStatus(message, type) {
     setStatus(statusText, message, type);
   }
 
-  // Marks clashing cells and returns how many there are.
-  function markConflicts() {
-    const conflicts = findConflicts(getBoard(), shape);
-    markInvalid(cells, conflicts);
-    return conflicts.size;
+  // Shows a number in a cell. Solver numbers look different from typed ones.
+  function showDigit(index, digit, solved) {
+    cells[index].value = digit || "";
+    cells[index].classList.toggle("entered", solved && digit !== EMPTY);
   }
 
-  // Removes the solver's digits, leaving only what the user entered.
-  function removeSolution() {
-    cells.forEach((cell, i) => {
-      if (cell.classList.contains("entered")) setCell(i, EMPTY, false);
-    });
+  function hasSolution() {
+    return cells.some((cell) => cell.classList.contains("entered"));
+  }
+
+  function shownBoard() {
+    return cells.map((cell) => Number(cell.value));
+  }
+
+  // Shows the user's numbers, without any solution, and returns whether they clash.
+  function render() {
+    board.forEach((digit, i) => showDigit(i, digit, false));
+    const conflicts = findConflicts(board, shape);
+    markInvalid(cells, conflicts);
+    showRelated();
+    updateButtons();
+    return conflicts.size > 0;
+  }
+
+  function showRelated() {
+    highlightRelated(cells, shape, shownBoard(), selected);
+  }
+
+  function updateButtons() {
+    sizeSelect.disabled = exampleBtn.disabled = clearBtn.disabled = running;
+    animateBox.disabled = linkBtn.disabled = running;
+    undoBtn.disabled = running || !(history.canUndo() || hasSolution());
+    redoBtn.disabled = running || !history.canRedo();
+    solveBtn.textContent = running ? "Stop" : "Solve";
+  }
+
+  function saveBoards() {
+    boards[shape.size] = board;
+    save("solve", { size: shape.size, boards });
+  }
+
+  // Replaces the user's numbers and says if they clash.
+  function changeBoard(newBoard, message = "") {
+    board = newBoard;
+    saveBoards();
+    if (render()) showStatus("The highlighted numbers clash.", "error");
+    else showStatus(message);
+  }
+
+  function setDigit(index, digit) {
+    const newBoard = [...board];
+    newBoard[index] = digit;
+    changeBoard(newBoard);
   }
 
   function handleInput(event) {
-    const cell = event.target;
-    cell.value = cleanNumber(cell.value, shape.size);
-    cell.classList.remove("entered");
-    // The puzzle changed, so an earlier solution no longer applies.
-    removeSolution();
-    if (markConflicts()) {
-      showStatus("The highlighted numbers clash.", "error");
-    } else {
-      showStatus("");
+    const index = cells.indexOf(event.target);
+    const digit = Number(cleanNumber(event.target.value, shape.size));
+    // Typing 1 then 2 to get 12 counts as one change.
+    if (digit !== board[index] && typingCell !== index) {
+      history.record(board);
+      typingCell = index;
+    }
+    setDigit(index, digit);
+  }
+
+  function enterDigit(digit) {
+    if (running) return;
+    if (selected === null) {
+      showStatus("Select a cell first.");
+      return;
+    }
+    typingCell = null;
+    if (board[selected] !== digit) history.record(board);
+    setDigit(selected, digit);
+  }
+
+  function step(direction) {
+    if (running) return;
+    typingCell = null;
+    if (direction === "undo" && hasSolution()) {
+      changeBoard(board); // just hides the solution
+    } else if (direction === "undo" ? history.canUndo() : history.canRedo()) {
+      changeBoard(history[direction](board));
     }
   }
 
@@ -86,13 +146,11 @@ function initSolve() {
   function setRunning(value) {
     running = value;
     cells.forEach((cell) => (cell.readOnly = running));
-    sizeSelect.disabled = exampleBtn.disabled = running;
-    clearBtn.disabled = animateBox.disabled = running;
-    solveBtn.textContent = running ? "Stop" : "Solve";
+    updateButtons();
   }
 
-  function animate(board) {
-    const steps = solveSteps(board, shape);
+  function animate() {
+    const steps = solveSteps([...board], shape);
     let count = 0;
     let timer;
 
@@ -106,7 +164,7 @@ function initSolve() {
           return;
         }
         count++;
-        setCell(value.cell, value.digit, true);
+        showDigit(value.cell, value.digit, true);
       }
       timer = setTimeout(tick, speed.delay);
     }
@@ -121,17 +179,15 @@ function initSolve() {
     if (running) {
       cancel();
       setRunning(false);
-      removeSolution();
+      render();
       showStatus("Stopped.");
       return;
     }
 
-    removeSolution();
-    if (markConflicts()) {
+    if (render()) {
       showStatus("Fix the highlighted numbers first.", "error");
       return;
     }
-    const board = getBoard();
     if (!board.includes(EMPTY)) {
       showStatus("This puzzle is already solved.", "success");
       return;
@@ -154,11 +210,13 @@ function initSolve() {
         if (!solved) {
           showStatus("This puzzle has no solution.", "error");
         } else if (animateBox.checked) {
-          animation = animate(board);
+          animation = animate();
         } else {
           solution.forEach((digit, i) => {
-            if (board[i] === EMPTY) setCell(i, digit, true);
+            if (board[i] === EMPTY) showDigit(i, digit, true);
           });
+          showRelated();
+          updateButtons();
           showStatus("Solved!", "success");
         }
       },
@@ -169,57 +227,86 @@ function initSolve() {
     };
   }
 
-  function loadBoard(board, message) {
-    board.forEach((digit, i) => setCell(i, digit, false));
-    markConflicts();
-    showStatus(message);
-  }
-
   function setSize(size) {
     shape = createShape(size);
+    sizeSelect.value = size;
+    selected = null;
+    typingCell = null;
+    history.clear();
     cells = buildGrid(table, shape);
+    buildPad(padBox, size, { onDigit: enterDigit, onErase: () => enterDigit(EMPTY) });
+    board = isValidBoard(boards[size], size) ? boards[size] : emptyBoard();
   }
 
   function handleSizeChange() {
-    removeSolution();
-    savedBoards.set(shape.size, getBoard());
     setSize(Number(sizeSelect.value));
-    setPageSize(shape.size);
-    loadBoard(savedBoards.get(shape.size) || emptyBoard(), "");
+    fitPage(shape.size, padBox);
+    changeBoard(board);
+  }
+
+  // Replaces all numbers at once, which can be undone.
+  function loadBoard(newBoard, message) {
+    typingCell = null;
+    if (board.some((digit, i) => digit !== newBoard[i])) history.record(board);
+    changeBoard(newBoard, message);
   }
 
   function handleExample() {
-    let board;
+    let example;
     if (shape.size === 9) {
-      board = [...EXAMPLES[nextExample]].map(Number);
+      example = [...EXAMPLES[nextExample]].map(Number);
       nextExample = (nextExample + 1) % EXAMPLES.length;
     } else {
       // Medium puzzles take a few milliseconds, so there is no need for slices.
       const steps = createPuzzle(shape, "medium");
       let step = steps.next();
       while (!step.done) step = steps.next();
-      board = step.value.puzzle;
+      example = step.value.puzzle;
     }
-    loadBoard(board, "Example loaded. Press Solve.");
+    loadBoard(example, "Example loaded. Press Solve.");
   }
 
-  function handleClear() {
-    loadBoard(emptyBoard(), "");
-    cells[0].focus();
+  function handleLink() {
+    if (board.some((digit) => digit !== EMPTY)) {
+      copyLink(createLink(board, shape.size), showStatus);
+    } else {
+      showStatus("Enter some numbers to share first.");
+    }
   }
 
   fillSizes(sizeSelect);
-  setSize(DEFAULT_SIZE);
   sizeSelect.addEventListener("change", handleSizeChange);
   table.addEventListener("input", handleInput);
   table.addEventListener("keydown", handleKeydown);
-  table.addEventListener("focusin", (event) => event.target.select());
+  table.addEventListener("focusout", () => (typingCell = null));
+  table.addEventListener("focusin", (event) => {
+    selected = cells.indexOf(event.target);
+    event.target.select();
+    showRelated();
+  });
   solveBtn.addEventListener("click", handleSolve);
   exampleBtn.addEventListener("click", handleExample);
-  clearBtn.addEventListener("click", handleClear);
+  clearBtn.addEventListener("click", () => loadBoard(emptyBoard(), ""));
+  undoBtn.addEventListener("click", () => step("undo"));
+  redoBtn.addEventListener("click", () => step("redo"));
+  linkBtn.addEventListener("click", handleLink);
+
+  setSize(isValidSize(saved.size) ? saved.size : DEFAULT_SIZE);
+  render();
 
   return {
-    show: () => setPageSize(shape.size),
+    show: () => fitPage(shape.size, padBox),
     hide: () => {},
+    undo: () => step("undo"),
+    redo: () => step("redo"),
+    showStatus,
+    openShared(newShape, newBoard, message) {
+      if (running) handleSolve(); // stops it
+      if (newShape.size !== shape.size) {
+        setSize(newShape.size);
+        fitPage(shape.size, padBox);
+      }
+      loadBoard(newBoard, message);
+    },
   };
 }

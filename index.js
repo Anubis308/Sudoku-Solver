@@ -1,8 +1,9 @@
 // Shared page code: what both tabs use, and switching between them.
 
-const MIN_SIZE = 4;
-const MAX_SIZE = 25;
 const DEFAULT_SIZE = 9;
+
+// On touch screens the number pad replaces the phone's own keyboard.
+const HAS_TOUCH = matchMedia("(pointer: coarse)").matches;
 
 // Long work runs in slices of this many ms, so the page never freezes.
 const SLICE = 12;
@@ -59,7 +60,7 @@ function buildGrid(table, shape) {
       }
       const input = document.createElement("input");
       input.type = "text";
-      input.inputMode = "numeric";
+      input.inputMode = HAS_TOUCH ? "none" : "numeric";
       input.autocomplete = "off";
       input.setAttribute("aria-label", positionLabel(cells.length, size));
       td.append(input);
@@ -69,9 +70,48 @@ function buildGrid(table, shape) {
   return cells;
 }
 
-// Lets the page grow wider for large grids.
-function setPageSize(size) {
-  document.documentElement.style.setProperty("--page-size", size);
+// Fills the number pad and returns the number buttons.
+function buildPad(box, size, { onDigit, onErase }) {
+  const addButton = (text, action) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.append(text);
+    button.addEventListener("mousedown", (event) => event.preventDefault()); // keep the cell focused
+    button.addEventListener("click", action);
+    box.append(button);
+    return button;
+  };
+  box.replaceChildren();
+  // Small pads get one or two even rows; larger ones fill the width.
+  const count = size + 1;
+  const columns = count <= 6 ? count : count <= 10 ? Math.ceil(count / 2) : "auto-fill";
+  box.style.setProperty("--pad-columns", columns);
+  const buttons = [];
+  for (let digit = 1; digit <= size; digit++) {
+    buttons.push(addButton(String(digit), () => onDigit(digit)));
+  }
+  addButton("⌫", onErase).setAttribute("aria-label", "Erase");
+  return buttons;
+}
+
+// Lets the page grow wider for large grids, and keeps cells that get the focus
+// clear of the number pad at the bottom of the screen.
+function fitPage(size, pad) {
+  const { style } = document.documentElement;
+  style.setProperty("--page-size", size);
+  style.scrollPaddingBottom = `${pad.offsetHeight + 8}px`;
+}
+
+// Shades the cells that share a unit with the selected one, and marks the cells
+// that hold the same number.
+function highlightRelated(cells, shape, board, selected) {
+  const peers = new Set(selected === null ? [] : shape.peers[selected]);
+  const digit = selected === null ? EMPTY : board[selected];
+  cells.forEach((cell, i) => {
+    cell.classList.toggle("selected", i === selected);
+    cell.classList.toggle("related", peers.has(i));
+    cell.classList.toggle("same", digit !== EMPTY && i !== selected && board[i] === digit);
+  });
 }
 
 function setStatus(element, message, type = "") {
@@ -118,30 +158,113 @@ function moveWithArrows(event, cells, size) {
   return true;
 }
 
+async function copyLink(link, showStatus) {
+  try {
+    await navigator.clipboard.writeText(link);
+    showStatus("Link copied.", "success");
+  } catch {
+    // The browser doesn't allow copying, so let the user do it.
+    const input = document.getElementById("link-text");
+    input.value = link;
+    document.getElementById("link-dialog").showModal();
+    input.select();
+  }
+}
+
+// Returns an object to switch tabs with, and to find the current one.
 function initTabs(views) {
   const tabs = [...document.querySelectorAll('[role="tab"]')];
+  let current;
 
-  function select(chosen) {
+  function select(name) {
+    current = name;
     for (const tab of tabs) {
-      const isChosen = tab === chosen;
+      const isChosen = tab.id === `${name}-tab`;
       tab.setAttribute("aria-selected", isChosen);
       tab.tabIndex = isChosen ? 0 : -1;
       document.getElementById(tab.getAttribute("aria-controls")).hidden = !isChosen;
-      if (!isChosen) views[tab.id].hide();
     }
-    views[chosen.id].show();
+    for (const other in views) if (other !== name) views[other].hide();
+    views[name].show();
+    save("tab", name);
   }
 
   tabs.forEach((tab, i) => {
-    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("click", () => select(tab.id.replace("-tab", "")));
     tab.addEventListener("keydown", (event) => {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       const other = tabs[(i + 1) % tabs.length]; // there are only two
-      select(other);
+      other.click();
       other.focus();
     });
   });
-  select(tabs[0]);
+  return { select, currentView: () => views[current] };
 }
 
-initTabs({ "play-tab": initPlay(), "solve-tab": initSolve() });
+// Opens the puzzle in the page address, if there is one: in Play if it has one
+// solution, otherwise in Solve with an explanation.
+function openLink() {
+  if (!location.hash.startsWith("#puzzle=")) return;
+  const shared = parseLink(location.hash);
+  // Drop the puzzle from the address, so a reload keeps the player's progress.
+  history.replaceState(null, "", location.href.split("#")[0]);
+  if (!shared) {
+    tabs.currentView().showStatus("That puzzle link is broken or incomplete.", "error");
+    return;
+  }
+
+  const shape = createShape(shared.size);
+  runInSlices(checkSolutions(shared.board, shape), {
+    onWait: () => tabs.currentView().showStatus("Checking the shared puzzle…"),
+    onDone: ({ count, solution }) => {
+      tabs.currentView().showStatus("");
+      if (count === 1 && shared.board.includes(EMPTY)) {
+        tabs.select("play");
+        views.play.openShared(shape, shared.board, solution);
+        return;
+      }
+      const reasons = {
+        0: "This shared puzzle has no solution.",
+        1: "This shared puzzle is already solved.",
+        2: "This shared puzzle has more than one solution, so it opened here.",
+      };
+      tabs.select("solve");
+      views.solve.openShared(
+        shape,
+        shared.board,
+        reasons[count] || "This shared puzzle took too long to check, so it opened here."
+      );
+    },
+  });
+}
+
+function handleShortcuts(event) {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  if (document.querySelector("dialog[open]")) return;
+  const key = event.key.toLowerCase();
+  if (key === "z" || key === "y") {
+    event.preventDefault();
+    const view = tabs.currentView();
+    if (key === "y" || event.shiftKey) view.redo();
+    else view.undo();
+  }
+}
+
+// The saved theme is applied in index.html, before the page is drawn.
+function initTheme() {
+  const select = document.getElementById("theme");
+  select.value = document.documentElement.dataset.theme || "auto";
+  select.addEventListener("change", () => {
+    if (select.value === "auto") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = select.value;
+    save("theme", select.value);
+  });
+}
+
+const views = { play: initPlay(), solve: initSolve() };
+const tabs = initTabs(views);
+initTheme();
+tabs.select(load("tab") === "solve" ? "solve" : "play");
+document.addEventListener("keydown", handleShortcuts);
+window.addEventListener("hashchange", openLink);
+openLink();
