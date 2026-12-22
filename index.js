@@ -2,9 +2,6 @@
 
 const DEFAULT_SIZE = 9;
 
-// On touch screens the number pad replaces the phone's own keyboard.
-const HAS_TOUCH = matchMedia("(pointer: coarse)").matches;
-
 // Long work runs in slices of this many ms, so the page never freezes.
 const SLICE = 12;
 
@@ -60,7 +57,7 @@ function buildGrid(table, shape) {
       }
       const input = document.createElement("input");
       input.type = "text";
-      input.inputMode = HAS_TOUCH ? "none" : "numeric";
+      input.inputMode = "numeric";
       input.autocomplete = "off";
       input.setAttribute("aria-label", positionLabel(cells.length, size));
       td.append(input);
@@ -70,36 +67,43 @@ function buildGrid(table, shape) {
   return cells;
 }
 
-// Fills the number pad and returns the number buttons.
-function buildPad(box, size, { onDigit, onErase }) {
-  const addButton = (text, action) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.append(text);
-    button.addEventListener("mousedown", (event) => event.preventDefault()); // keep the cell focused
-    button.addEventListener("click", action);
-    box.append(button);
-    return button;
-  };
-  box.replaceChildren();
-  // Small pads get one or two even rows; larger ones fill the width.
-  const count = size + 1;
-  const columns = count <= 6 ? count : count <= 10 ? Math.ceil(count / 2) : "auto-fill";
-  box.style.setProperty("--pad-columns", columns);
-  const buttons = [];
-  for (let digit = 1; digit <= size; digit++) {
-    buttons.push(addButton(String(digit), () => onDigit(digit)));
-  }
-  addButton("⌫", onErase).setAttribute("aria-label", "Erase");
-  return buttons;
-}
-
 // Lets the page grow wider for large grids, and keeps cells that get the focus
-// clear of the number pad at the bottom of the screen.
-function fitPage(size, pad) {
+// clear of a bar at the top of the screen.
+function fitPage(size, barHeight = 0) {
   const { style } = document.documentElement;
   style.setProperty("--page-size", size);
-  style.scrollPaddingBottom = `${pad.offsetHeight + 8}px`;
+  style.scrollPaddingTop = `${barHeight}px`;
+}
+
+// Tapping a cell can drop the selection made when it got the focus. Selecting
+// its number again means that typing replaces it.
+function selectText(target) {
+  if (target.matches("input")) target.select();
+}
+
+// Lets a button work without taking the focus from the selected cell, which
+// would close the phone's keyboard.
+function keepCellFocused(button) {
+  button.addEventListener("mousedown", (event) => event.preventDefault());
+}
+
+// When a phone's keyboard opens, scrolls so the whole grid is above it, or at
+// least the selected cell if the grid doesn't fit.
+function makeRoomForKeyboard() {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  let height = viewport.height;
+  viewport.addEventListener("resize", () => {
+    // Smaller changes come from the browser's own toolbars.
+    const opened = height - viewport.height > 100;
+    height = viewport.height;
+    const cell = document.activeElement;
+    const grid = cell.closest(".grid-scroll");
+    if (!opened || !grid) return;
+    const barHeight = parseFloat(document.documentElement.style.scrollPaddingTop);
+    if (grid.offsetHeight + barHeight <= height) grid.scrollIntoView({ block: "start" });
+    else cell.scrollIntoView({ block: "center", inline: "nearest" });
+  });
 }
 
 // Shades the cells that share a unit with the selected one, and marks the cells
@@ -264,6 +268,7 @@ function initTheme() {
 const views = { play: initPlay(), solve: initSolve() };
 const tabs = initTabs(views);
 initTheme();
+makeRoomForKeyboard();
 tabs.select(load("tab") === "solve" ? "solve" : "play");
 document.addEventListener("keydown", handleShortcuts);
 window.addEventListener("hashchange", openLink);

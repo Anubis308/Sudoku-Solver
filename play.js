@@ -22,7 +22,7 @@ function initPlay() {
   const undoBtn = document.getElementById("play-undo");
   const redoBtn = document.getElementById("play-redo");
   const linkBtn = document.getElementById("play-link");
-  const padBox = document.getElementById("play-pad");
+  const bar = document.getElementById("play-bar");
   const hintBtn = document.getElementById("hint-btn");
   const mistakesBox = document.getElementById("show-mistakes");
   const confirmDialog = document.getElementById("confirm-dialog");
@@ -31,7 +31,6 @@ function initPlay() {
   let game = null;
   let shape = null;
   let cells = [];
-  let padButtons = [];
   const history = createHistory();
   let cancelCreating = () => {};
   let onConfirm = null; // what to do if the player agrees to lose the game
@@ -120,12 +119,6 @@ function initPlay() {
     markInvalid(cells, invalid);
     showRelated();
 
-    padButtons.forEach((button, i) => {
-      const left = Math.max(0, shape.size - game.values.filter((value) => value === i + 1).length);
-      button.lastElementChild.textContent = left;
-      button.setAttribute("aria-label", `${i + 1}, ${left} left`);
-      button.classList.toggle("complete", left === 0);
-    });
     undoBtn.disabled = locked || !history.canUndo();
     redoBtn.disabled = locked || !history.canRedo();
     mistakesText.textContent = mistakesBox.checked ? `Mistakes: ${game.mistakes}` : "";
@@ -212,13 +205,11 @@ function initPlay() {
     resumedAt = null;
     history.clear();
     cells = buildGrid(table, shape);
-    padButtons = buildPad(padBox, shape.size, { onDigit: enterDigit, onErase: handleErase });
-    padButtons.forEach((button) => button.append(document.createElement("small")));
     infoText.textContent = `${shape.size} × ${shape.size} · ${LEVELS[game.level]}`;
-    if (visible) fitPage(shape.size, padBox);
     if (game.finished) showStatus("Solved!", "success");
     else showStatus("");
     render();
+    if (visible) fitPage(shape.size, bar.offsetHeight);
     updateTimer();
     saveGame();
   }
@@ -299,31 +290,6 @@ function initPlay() {
     }
   }
 
-  // Whether the number pad can change the selected cell. Says so if it can't.
-  function canEditSelected() {
-    commit();
-    if (creating || game.finished) return false;
-    if (selected === null) showStatus("Select a cell first.");
-    return selected !== null && !isGiven(game, selected);
-  }
-
-  function enterDigit(digit) {
-    if (canEditSelected()) applyDigit(selected, digit);
-  }
-
-  function handleErase() {
-    if (canEditSelected()) eraseCell(selected);
-  }
-
-  // Erases the number, or the notes if there is no number.
-  function eraseCell(cell) {
-    change(() => {
-      if (game.values[cell] === EMPTY) game.notes[cell] = 0;
-      else placeNumber(game, shape, cell, EMPTY);
-    });
-    afterMove();
-  }
-
   function handleKeydown(event) {
     const cell = cells.indexOf(event.target);
     if (cell < 0 || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -337,11 +303,23 @@ function initPlay() {
     } else if (key === "h") {
       event.preventDefault();
       if (!hintBtn.disabled) handleHint();
-    } else if ((key === "backspace" || key === "delete") && !event.target.value) {
-      // Nothing to erase but notes, which the input event wouldn't report.
-      if (event.target.readOnly || !game.notes[cell]) return;
-      eraseCell(cell);
+    } else if (key === "backspace" || key === "delete") {
+      eraseNotes(event.target);
     }
+  }
+
+  // Erases the notes of a cell without a number. The input event doesn't report
+  // this, because the cell has no text to delete.
+  function eraseNotes(input) {
+    const cell = cells.indexOf(input);
+    if (input.readOnly || input.value || !game.notes[cell]) return;
+    change(() => (game.notes[cell] = 0));
+    afterMove();
+  }
+
+  // Phone keyboards often don't say which key was pressed, only what it does.
+  function handleBeforeInput(event) {
+    if (event.inputType.startsWith("delete")) eraseNotes(event.target);
   }
 
   function handleFocus(event) {
@@ -389,9 +367,12 @@ function initPlay() {
     if (game) copyLink(createLink(game.givens, shape.size), showStatus);
   });
   table.addEventListener("input", handleInput);
+  table.addEventListener("beforeinput", handleBeforeInput);
   table.addEventListener("keydown", handleKeydown);
   table.addEventListener("focusin", handleFocus);
+  table.addEventListener("click", (event) => selectText(event.target));
   table.addEventListener("focusout", commit);
+  [undoBtn, redoBtn, notesBtn, hintBtn].forEach(keepCellFocused);
   notesBtn.addEventListener("click", () => {
     toggleNoteMode();
     focusSelected();
@@ -430,7 +411,7 @@ function initPlay() {
   return {
     show() {
       visible = true;
-      if (shape) fitPage(shape.size, padBox);
+      if (shape) fitPage(shape.size, bar.offsetHeight);
       updateTimer();
     },
     hide() {

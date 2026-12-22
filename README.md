@@ -11,7 +11,7 @@ Open the demo, or download the repo and open `index.html`. There is nothing to i
 **Play** gives you a new puzzle:
 
 - Pick a size and level, then press **New game**.
-- **Notes** (or `N`) turns pencil marks on and off. On grids above 9 × 9, a dot marks cells with notes, and the selected cell's notes are listed below the grid.
+- **Notes** (or `N`) turns pencil marks on and off. On grids above 9 × 9, a dot marks cells with notes, and the selected cell's notes are listed above the grid.
 - **Hint** (or `H`) fills in the selected cell, or the easiest one to work out next.
 - **Show mistakes** marks wrong numbers. Without it, only numbers that clash turn red.
 - The timer pauses while you are away from the game.
@@ -23,7 +23,8 @@ Open the demo, or download the repo and open `index.html`. There is nothing to i
 
 In both tabs:
 
-- Use the arrow keys to move, and the keyboard or the number pad to enter numbers.
+- Use the arrow keys to move, and type to enter numbers. On a phone, tap a cell to open its number keyboard.
+- Press Backspace to erase a number or a cell's notes.
 - Undo with `Ctrl+Z` and redo with `Ctrl+Y` (`Cmd` on a Mac), or use the buttons.
 - **Copy link** makes a link to the puzzle's starting numbers, without your progress.
 - Your puzzles, settings and theme are saved in your browser. Nothing is sent to a server.

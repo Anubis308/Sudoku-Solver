@@ -29,7 +29,6 @@ function initSolve() {
   const undoBtn = document.getElementById("solve-undo");
   const redoBtn = document.getElementById("solve-redo");
   const linkBtn = document.getElementById("solve-link");
-  const padBox = document.getElementById("solve-pad");
 
   const saved = load("solve") || {};
   const boards = { ...saved.boards }; // what the user entered, by grid size
@@ -115,17 +114,6 @@ function initSolve() {
       typingCell = index;
     }
     setDigit(index, digit);
-  }
-
-  function enterDigit(digit) {
-    if (running) return;
-    if (selected === null) {
-      showStatus("Select a cell first.");
-      return;
-    }
-    typingCell = null;
-    if (board[selected] !== digit) history.record(board);
-    setDigit(selected, digit);
   }
 
   function step(direction) {
@@ -234,13 +222,12 @@ function initSolve() {
     typingCell = null;
     history.clear();
     cells = buildGrid(table, shape);
-    buildPad(padBox, size, { onDigit: enterDigit, onErase: () => enterDigit(EMPTY) });
     board = isValidBoard(boards[size], size) ? boards[size] : emptyBoard();
   }
 
   function handleSizeChange() {
     setSize(Number(sizeSelect.value));
-    fitPage(shape.size, padBox);
+    fitPage(shape.size);
     changeBoard(board);
   }
 
@@ -284,6 +271,8 @@ function initSolve() {
     event.target.select();
     showRelated();
   });
+  table.addEventListener("click", (event) => selectText(event.target));
+  [undoBtn, redoBtn].forEach(keepCellFocused);
   solveBtn.addEventListener("click", handleSolve);
   exampleBtn.addEventListener("click", handleExample);
   clearBtn.addEventListener("click", () => loadBoard(emptyBoard(), ""));
@@ -295,7 +284,7 @@ function initSolve() {
   render();
 
   return {
-    show: () => fitPage(shape.size, padBox),
+    show: () => fitPage(shape.size),
     hide: () => {},
     undo: () => step("undo"),
     redo: () => step("redo"),
@@ -304,7 +293,7 @@ function initSolve() {
       if (running) handleSolve(); // stops it
       if (newShape.size !== shape.size) {
         setSize(newShape.size);
-        fitPage(shape.size, padBox);
+        fitPage(shape.size);
       }
       loadBoard(newBoard, message);
     },

@@ -254,12 +254,15 @@ select {
 }
 
 .notes-list {
-  margin: 12px 0 0;
+  overflow-x: auto;
+  margin: 8px 0 0;
+  white-space: nowrap;
 }
 
 .game-info {
   justify-content: space-between;
   max-width: 468px;
+  margin-bottom: 4px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -342,39 +345,13 @@ header {
   max-width: 468px;
 }
 
-/* Stays on screen while scrolling, so large grids can be filled in. */
-.pad {
+/* Stays on screen while scrolling, and clear of a phone's keyboard. */
+.bar {
   position: sticky;
-  bottom: 0;
+  top: 0;
   z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(var(--pad-columns, 5), minmax(44px, 1fr));
-  gap: 6px;
-  margin-bottom: 8px;
   padding: 8px 0;
   background: var(--page);
-}
-
-.pad button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0;
-  font-size: 18px;
-  line-height: 1.1;
-  touch-action: manipulation;
-}
-
-.pad small {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 400;
-}
-
-.pad .complete {
-  opacity: 0.45;
 }
 
 #link-text {
@@ -388,7 +365,7 @@ header {
   font: inherit;
 }
 
-/* On phones, fit a 9 × 9 grid and the number pad on one screen. */
+/* Phones have little height to spare, least of all with the keyboard open. */
 @media (max-width: 480px) {
   body {
     padding-top: 8px;

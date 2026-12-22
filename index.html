@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
     <meta name="description" content="Play Sudoku at any size from 4 × 4 to 25 × 25, or enter your own puzzle and solve it.">
     <meta name="color-scheme" content="light dark">
     <title>Sudoku</title>
@@ -53,21 +53,21 @@
           <span id="play-time" role="timer" aria-label="Time"></span>
         </div>
 
+        <div id="play-bar" class="bar">
+          <div class="buttons">
+            <button id="play-undo" type="button">Undo</button>
+            <button id="play-redo" type="button">Redo</button>
+            <button id="notes-btn" type="button" aria-pressed="false">Notes</button>
+            <button id="hint-btn" type="button">Hint</button>
+          </div>
+          <p id="play-notes" class="notes-list" hidden></p>
+        </div>
+
         <div class="grid-scroll">
           <table id="play-grid" class="grid" role="presentation"></table>
         </div>
 
-        <p id="play-notes" class="notes-list" hidden></p>
         <p id="play-status" class="status" role="status"></p>
-
-        <div id="play-pad" class="pad" role="group" aria-label="Number pad"></div>
-
-        <div class="buttons">
-          <button id="play-undo" type="button">Undo</button>
-          <button id="play-redo" type="button">Redo</button>
-          <button id="notes-btn" type="button" aria-pressed="false">Notes</button>
-          <button id="hint-btn" type="button">Hint</button>
-        </div>
 
         <div class="options">
           <label><input id="show-mistakes" type="checkbox" autocomplete="off"> Show mistakes</label>
@@ -87,8 +87,6 @@
         </div>
 
         <p id="solve-status" class="status" role="status"></p>
-
-        <div id="solve-pad" class="pad" role="group" aria-label="Number pad"></div>
 
         <div class="buttons">
           <button id="solve-btn" class="primary" type="button">Solve</button>
