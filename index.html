@@ -3,46 +3,115 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Enter a Sudoku puzzle of any size from 4 × 4 to 25 × 25 and solve it in your browser.">
+    <meta name="description" content="Play Sudoku at any size from 4 × 4 to 25 × 25, or enter your own puzzle and solve it.">
     <meta name="color-scheme" content="light dark">
-    <title>Sudoku Solver</title>
+    <title>Sudoku</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9' rx='2' fill='%232457c5'/><path d='M3.5 1.5v6M5.5 1.5v6M1.5 3.5h6M1.5 5.5h6' stroke='white' stroke-width='.6'/></svg>">
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
     <main>
-      <h1>Sudoku Solver</h1>
-      <p>Enter the numbers you know, or load an example.</p>
+      <h1>Sudoku</h1>
 
-      <label class="size">Size
-        <select id="size" autocomplete="off"></select>
-      </label>
-
-      <div class="grid-scroll">
-        <table id="grid" role="presentation"></table>
+      <div class="tabs" role="tablist" aria-label="Mode">
+        <button id="play-tab" type="button" role="tab" aria-controls="play-panel">Play</button>
+        <button id="solve-tab" type="button" role="tab" aria-controls="solve-panel">Solve</button>
       </div>
 
-      <p id="status" role="status"></p>
+      <section id="play-panel" role="tabpanel" aria-labelledby="play-tab">
+        <div class="toolbar">
+          <label>Size <select id="play-size" autocomplete="off"></select></label>
+          <label>Level
+            <select id="play-level" autocomplete="off">
+              <option value="easy" selected>Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+          </label>
+          <button id="new-btn" type="button">New game</button>
+        </div>
 
-      <div class="buttons">
-        <button id="solve-btn" type="button">Solve</button>
-        <button id="example-btn" type="button">Example</button>
-        <button id="clear-btn" type="button">Clear</button>
-      </div>
+        <div class="game-info">
+          <span id="play-info"></span>
+          <span id="play-mistakes"></span>
+          <span id="play-time" role="timer" aria-label="Time"></span>
+        </div>
 
-      <div class="options">
-        <label><input id="animate" type="checkbox"> Show the steps</label>
-        <label>Speed
-          <select id="speed">
-            <option value="slow">Slow</option>
-            <option value="normal" selected>Normal</option>
-            <option value="fast">Fast</option>
-          </select>
-        </label>
-      </div>
+        <div class="grid-scroll">
+          <table id="play-grid" class="grid" role="presentation"></table>
+        </div>
+
+        <p id="play-notes" class="notes-list" hidden></p>
+        <p id="play-status" class="status" role="status"></p>
+
+        <div class="buttons">
+          <button id="notes-btn" type="button" aria-pressed="false">Notes</button>
+          <button id="hint-btn" type="button">Hint</button>
+        </div>
+
+        <div class="options">
+          <label><input id="show-mistakes" type="checkbox" autocomplete="off"> Show mistakes</label>
+        </div>
+      </section>
+
+      <section id="solve-panel" role="tabpanel" aria-labelledby="solve-tab" hidden>
+        <p>Enter the numbers you know, or load an example.</p>
+
+        <div class="toolbar">
+          <label>Size <select id="solve-size" autocomplete="off"></select></label>
+        </div>
+
+        <div class="grid-scroll">
+          <table id="solve-grid" class="grid" role="presentation"></table>
+        </div>
+
+        <p id="solve-status" class="status" role="status"></p>
+
+        <div class="buttons">
+          <button id="solve-btn" class="primary" type="button">Solve</button>
+          <button id="example-btn" type="button">Example</button>
+          <button id="clear-btn" type="button">Clear</button>
+        </div>
+
+        <div class="options">
+          <label><input id="animate" type="checkbox"> Show the steps</label>
+          <label>Speed
+            <select id="speed">
+              <option value="slow">Slow</option>
+              <option value="normal" selected>Normal</option>
+              <option value="fast">Fast</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+        <form method="dialog">
+          <h2 id="confirm-title">Start a new game?</h2>
+          <p>You will lose your progress in this one.</p>
+          <div class="buttons">
+            <button value="no">Keep playing</button>
+            <button class="primary" value="yes">New game</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="win-dialog" aria-labelledby="win-title">
+        <form method="dialog">
+          <h2 id="win-title">Puzzle solved</h2>
+          <p id="win-text"></p>
+          <div class="buttons">
+            <button value="close">Close</button>
+            <button class="primary" value="new">New game</button>
+          </div>
+        </form>
+      </dialog>
     </main>
 
     <script src="functionCollection.js"></script>
+    <script src="game.js"></script>
+    <script src="play.js"></script>
+    <script src="solve.js"></script>
     <script src="index.js"></script>
   </body>
 </html>

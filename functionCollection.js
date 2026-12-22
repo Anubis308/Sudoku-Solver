@@ -3,6 +3,12 @@
 
 const EMPTY = 0;
 
+// Share of the removed numbers that an easy puzzle gets back.
+const EASY_RESTORED = 0.2;
+// Limits on making a hard puzzle: total time (ms), and solver steps per check.
+const HARD_TIME = 3000;
+const UNIQUE_STEPS = 500;
+
 // Describes a grid: its box dimensions, its units (the rows, columns and boxes
 // that must each hold every number once) and each cell's peers (the cells that
 // share a unit with it). Prime sizes can't be split into boxes, so their "box"
@@ -54,8 +60,9 @@ function countBits(mask) {
   return count;
 }
 
-// Backtracking solver. Fills `board` in place, yielding { cell, digit } for each
-// change (digit is EMPTY when a guess is undone). Returns true if solved.
+// Backtracking solver. Fills `board` in place, yielding { cell, digit, isGuess }
+// for each change (digit is EMPTY when a move is undone). A move is a guess when
+// there were alternatives to it. Returns true if solved.
 // The board must not contain conflicts.
 //
 // Sets of numbers are stored as bitmasks: bit n - 1 stands for the number n.
@@ -152,13 +159,13 @@ function* solveSteps(board, shape) {
         const { cell, digit } = choice.moves[choice.tried - 1];
         toggleUsed(cell, digit);
         board[cell] = EMPTY;
-        yield { cell, digit: EMPTY };
+        yield { cell, digit: EMPTY, isGuess: false };
       }
       if (choice.tried < choice.moves.length) {
         const { cell, digit } = choice.moves[choice.tried++];
         toggleUsed(cell, digit);
         board[cell] = digit;
-        yield { cell, digit };
+        yield { cell, digit, isGuess: choice.moves.length > 1 };
         placed = true;
       } else {
         stack.pop();
@@ -199,31 +206,90 @@ function createFullBoard(shape) {
   );
 }
 
+function fits(board, shape, cell, digit) {
+  return board[cell] === EMPTY && shape.peers[cell].every((peer) => board[peer] !== digit);
+}
+
 // Whether an empty cell's number follows directly from the rest of the board:
 // nothing else fits the cell, or the number fits nowhere else in some unit.
 function isForced(board, shape, cell, digit) {
-  const fits = (c, d) => board[c] === EMPTY && shape.peers[c].every((peer) => board[peer] !== d);
-
   let onlyDigit = true;
   for (let other = 1; other <= shape.size && onlyDigit; other++) {
-    if (other !== digit && fits(cell, other)) onlyDigit = false;
+    if (other !== digit && fits(board, shape, cell, other)) onlyDigit = false;
   }
   return (
     onlyDigit ||
     shape.units.some(
-      (unit) => unit.includes(cell) && unit.every((other) => other === cell || !fits(other, digit))
+      (unit) => unit.includes(cell) && unit.every((other) => other === cell || !fits(board, shape, other, digit))
     )
   );
 }
 
-// Returns a random puzzle with exactly one solution. A number is only removed
-// if it can be worked out again from what is left, so no search is needed.
-function createPuzzle(shape) {
-  const board = createFullBoard(shape);
-  for (const cell of shuffle(board.keys())) {
-    const digit = board[cell];
-    board[cell] = EMPTY;
-    if (!isForced(board, shape, cell, digit)) board[cell] = digit;
+// Whether a puzzle can be solved without ever having to guess.
+function isSolvedByLogic(puzzle, shape) {
+  for (const { isGuess } of solveSteps([...puzzle], shape)) {
+    if (isGuess) return false;
   }
-  return board;
+  return true;
+}
+
+// Whether a puzzle with one solution still has just one after emptying this cell.
+// Also returns false if that would take too long to prove.
+function* staysUnique(board, shape, cell) {
+  const digit = board[cell];
+  const test = [...board];
+  test[cell] = EMPTY;
+  let stepsLeft = UNIQUE_STEPS;
+  for (let other = 1; other <= shape.size; other++) {
+    if (other === digit || !fits(test, shape, cell, other)) continue;
+    const attempt = [...test];
+    attempt[cell] = other;
+    const steps = solveSteps(attempt, shape);
+    let step = steps.next();
+    while (!step.done) {
+      if (--stepsLeft < 0) return false;
+      yield;
+      step = steps.next();
+    }
+    if (step.value) return false;
+  }
+  return true;
+}
+
+// Creates a random puzzle with exactly one solution. This is a generator so that
+// slow puzzles can be made in slices; it returns { puzzle, solution }.
+//
+// Medium: a number is only removed if it can be worked out directly from what
+// is left, so the puzzle never needs a guess. Easy: the same, with some numbers
+// put back. Hard: keeps removing numbers for as long as the solution is unique.
+function* createPuzzle(shape, level) {
+  const deadline = performance.now() + HARD_TIME;
+  while (true) {
+    const solution = createFullBoard(shape);
+    const puzzle = [...solution];
+    const removed = [];
+    for (const cell of shuffle(solution.keys())) {
+      puzzle[cell] = EMPTY;
+      if (isForced(puzzle, shape, cell, solution[cell])) removed.push(cell);
+      else puzzle[cell] = solution[cell];
+      yield;
+    }
+
+    if (level === "easy") {
+      const restored = Math.ceil(removed.length * EASY_RESTORED);
+      for (const cell of removed.slice(0, restored)) puzzle[cell] = solution[cell];
+    }
+    if (level !== "hard") return { puzzle, solution };
+
+    for (const cell of shuffle(solution.keys())) {
+      if (performance.now() > deadline) break;
+      if (puzzle[cell] !== EMPTY && (yield* staysUnique(puzzle, shape, cell))) {
+        puzzle[cell] = EMPTY;
+      }
+    }
+    // Now and then the result still needs no guess, so try another one.
+    if (!isSolvedByLogic(puzzle, shape) || performance.now() > deadline) {
+      return { puzzle, solution };
+    }
+  }
 }
