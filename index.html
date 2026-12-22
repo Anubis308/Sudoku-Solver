@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Enter a Sudoku puzzle and solve it in your browser.">
+    <meta name="description" content="Enter a Sudoku puzzle of any size from 4 × 4 to 25 × 25 and solve it in your browser.">
     <meta name="color-scheme" content="light dark">
     <title>Sudoku Solver</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9' rx='2' fill='%232457c5'/><path d='M3.5 1.5v6M5.5 1.5v6M1.5 3.5h6M1.5 5.5h6' stroke='white' stroke-width='.6'/></svg>">
@@ -14,7 +14,13 @@
       <h1>Sudoku Solver</h1>
       <p>Enter the numbers you know, or load an example.</p>
 
-      <table id="grid" role="presentation"></table>
+      <label class="size">Size
+        <select id="size" autocomplete="off"></select>
+      </label>
+
+      <div class="grid-scroll">
+        <table id="grid" role="presentation"></table>
+      </div>
 
       <p id="status" role="status"></p>
 
