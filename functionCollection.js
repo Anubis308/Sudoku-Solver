@@ -1,160 +1,93 @@
-function getValues() {
-    for (let i = 0; i < 81; i++) {
-        //console.log(i%9,Math.floor(i/9));
-        if (boardId[i].value) {
-            borad[i % 9][Math.floor(i / 9)] = Number(boardId[i].value);
-        }
-        else {
-            borad[i % 9][Math.floor(i / 9)] = 0;
-        }
+// Sudoku logic only: nothing in this file touches the page.
+// A board is an array of 81 numbers, row by row, where 0 means empty.
 
-    }
-}
-function setValues() {
-    for (let i = 0; i < 81; i++) {
-        boardId[i].value = borad[i % 9][Math.floor(i / 9)];
-    }
-}
+const SIZE = 9;
+const EMPTY = 0;
 
-function clearButtonClick() {
-    for (let i = 0; i < 81; i++) {
-        boardId[i].value = "";
-        borad[i % 9][Math.floor(i / 9)] = 0;
-    }
+// The 27 groups (rows, columns, boxes) that must each hold 1-9 exactly once.
+const UNITS = [];
+for (let i = 0; i < SIZE; i++) {
+  const row = [], col = [], box = [];
+  for (let j = 0; j < SIZE; j++) {
+    row.push(i * SIZE + j);
+    col.push(j * SIZE + i);
+    box.push((Math.floor(i / 3) * 3 + Math.floor(j / 3)) * SIZE + (i % 3) * 3 + (j % 3));
+  }
+  UNITS.push(row, col, box);
 }
 
-function solveButtonClick() {
-    getValues();
+// For each cell, every other cell that shares a unit with it.
+const PEERS = Array.from({ length: SIZE * SIZE }, (_, cell) => {
+  const peers = new Set(UNITS.filter((unit) => unit.includes(cell)).flat());
+  peers.delete(cell);
+  return [...peers];
+});
 
-    //Checking before try to solve
-    let preFlag = 0;
-    for (let row = 0; row < N; row++) {
-        let counter = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-
-        for (let col = 0; col < N; col++) {
-            if (borad[row][col] > 0) {
-                counter[borad[row][col]]++;
-            }
-
-            if (counter[borad[row][col]] > 1) {
-                //onsole.log(counter[borad[row][col]]);
-                preFlag++;
-            }
-        }
-    }
-    for (let col = 0; col < N; col++) {
-        let counter = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-
-        for (let row = 0; row < N; row++) {
-            if (borad[row][col] > 0) {
-                counter[borad[row][col]]++;
-            }
-            if (counter[borad[row][col]] > 1) {
-                //console.log(counter[borad[row][col]]);
-                preFlag++;
-            }
-        }
-    }
-    for (let startRow = 0, startCol = 0, i = 0; i < N; i++) {
-        let counter = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        for (let row = 0; row < 3; row++) {
-            for (let col = 0; col < 3; col++) {
-                if (borad[row + startRow][col + startCol] > 0) {
-                    counter[borad[row + startRow][col + startCol]]++;
-                }
-                if (counter[borad[row + startRow][col + startCol]] > 1) {
-                    preFlag++;
-                }
-            }
-        }
-        startRow = (startRow + 3) % 9;
-        if ((i + 1) % 3 == 0) {
-            startCol = (startCol + 3) % 9;
-        }
-    }
-    if (preFlag > 0) {
-        alert("No solve");
-    }
-    else {
-        SolveSudoku(borad) ? alert("Solved") : alert("No solve");
-        setValues();
-    }
-
+// Returns the set of cells that clash with another cell.
+function findConflicts(board) {
+  return new Set(
+    board.flatMap((value, cell) =>
+      value !== EMPTY && PEERS[cell].some((peer) => board[peer] === value) ? [cell] : []
+    )
+  );
 }
 
-
-function UsedInRow(grid, row, num) {
-    for (let col = 0; col < N; col++)
-
-        if (grid[row][col] === num) {
-
-            return true;
-        }
-    return false;
+function canPlace(board, cell, digit) {
+  return board[cell] === EMPTY && PEERS[cell].every((peer) => board[peer] !== digit);
 }
 
+// Returns the shortest list of alternative moves, one of which must be right:
+// either all digits for one cell, or all places for one digit in a unit.
+// An empty list means a dead end; null means the board is full.
+function findBestMoves(board) {
+  let best = null;
 
-function UsedInCol(grid, col, num) {
-    for (let row = 0; row < N; row++)
-        if (grid[row][col] == num)
-            return true;
-    return false;
-}
-
-function UsedInBox(grid, boxStartRow, boxStartCol, num) {
-    for (let row = 0; row < 3; row++)
-        for (let col = 0; col < 3; col++)
-            if (grid[row + boxStartRow][col + boxStartCol] == num)
-                return true;
-    return false;
-}
-function isSafe(grid, row, col, num) {
-    return !UsedInRow(grid, row, num) && !UsedInCol(grid, col, num) && !UsedInBox(grid, row - row % 3, col - col % 3, num) && grid[row][col] == UNASSIGNED;
-}
-
-function FindUnassignedLocation(grid, row, col) {
-    for (row = 0; row < N; row++)
-        for (col = 0; col < N; col++)
-            if (grid[row][col] === UNASSIGNED)
-                return true;
-    return false;
-}
-
-function SolveSudoku(grid) {
-    let row, col, flag = 0
-    for (row = 0; row < N; row++) {
-        for (col = 0; col < N; col++) {
-            if (grid[row][col] === UNASSIGNED) {
-                flag = 1;
-                break;
-            }
-        }
-        if (flag === 1)
-            break;
+  for (let cell = 0; cell < board.length; cell++) {
+    if (board[cell] !== EMPTY) continue;
+    const moves = [];
+    for (let digit = 1; digit <= SIZE; digit++) {
+      if (canPlace(board, cell, digit)) moves.push({ cell, digit });
     }
-    if (flag === 0)
-        return true;
-    //console.log(row,col);
-    // consider digits 1 to 9  
-    for (let num = 1; num <= 9; num++) {
-        // if looks promising  
-        if (isSafe(grid, row, col, num)) {
-            // make tentative assignment  
-            //console.log(row,col,num,grid);
+    if (best === null || moves.length < best.length) best = moves;
+    if (best.length <= 1) return best;
+  }
+  if (best === null) return null;
 
-            grid[row][col] = num;
-
-
-            // return, if success, yay!  
-            if (SolveSudoku(grid))
-                return true;
-
-            // failure, unmake & try again  
-            grid[row][col] = UNASSIGNED;
-        }
-        else {
-            //console.log("notsafe"+row,col);
-        }
+  for (const unit of UNITS) {
+    for (let digit = 1; digit <= SIZE; digit++) {
+      if (unit.some((cell) => board[cell] === digit)) continue;
+      const moves = unit
+        .filter((cell) => canPlace(board, cell, digit))
+        .map((cell) => ({ cell, digit }));
+      if (moves.length < best.length) best = moves;
+      if (best.length <= 1) return best;
     }
-    return false; // this triggers backtracking  
-}  
+  }
+  return best;
+}
+
+// Backtracking solver. Fills `board` in place, yielding { cell, digit } for each
+// change (digit is EMPTY when a guess is undone). Returns true if solved.
+function* solveSteps(board) {
+  const moves = findBestMoves(board);
+  if (moves === null) return true;
+
+  for (const { cell, digit } of moves) {
+    board[cell] = digit;
+    yield { cell, digit };
+    if (yield* solveSteps(board)) return true;
+    board[cell] = EMPTY;
+    yield { cell, digit: EMPTY };
+  }
+  return false;
+}
+
+// Returns a solved copy of the board, or null if there is no solution.
+function solveSudoku(board) {
+  if (findConflicts(board).size > 0) return null;
+  const copy = [...board];
+  const steps = solveSteps(copy);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value ? copy : null;
+}
